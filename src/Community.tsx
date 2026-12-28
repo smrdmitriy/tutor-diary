@@ -33,6 +33,27 @@ function registrationMail(address: string, code: string) {
       code,
   );
 }
+// Safari требует начать запись при нажатии, пока сервер ещё готовит код.
+async function copyCode(code: Promise<string>) {
+  try {
+    if (navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
+      const text = code.then((value) => {
+        if (!value) throw Error("Нет кода");
+        return new Blob([value], { type: "text/plain" });
+      });
+      await navigator.clipboard.write([
+        new ClipboardItem({ "text/plain": text }),
+      ]);
+    } else {
+      const value = await code;
+      if (!value) return false;
+      await navigator.clipboard.writeText(value);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 export function Community({
   revision,
   admin,
@@ -88,8 +109,14 @@ export function Community({
     wait(true);
     report("");
     try {
-      const { data, error } = await api.rpc(operation, params);
-      if (error) {
+      const request = Promise.resolve(api.rpc(operation, params));
+      const issuing = operation === "issue_code";
+      const code = request.then(({ data, error }) =>
+        !error && typeof data === "string" ? data : "",
+      );
+      const copied = issuing && !emailNow ? copyCode(code) : null;
+      const { data, error } = await request;
+      if (error || (issuing && !data)) {
         report(
           operation === "invite_friend"
             ? "Проверьте адрес. Нужен другой зарегистрированный пользователь без активного запроса или дружбы."
@@ -109,7 +136,13 @@ export function Community({
         });
       if (emailNow && operation === "issue_code" && typeof data === "string")
         location.href = registrationMail(params.address, data);
-      report(success);
+      report(
+        copied
+          ? (await copied)
+            ? "Код скопирован"
+            : "Автокопирование недоступно. Выделите код и скопируйте вручную."
+          : success,
+      );
       await refresh();
     } finally {
       wait(false);
@@ -145,6 +178,7 @@ export function Community({
         <label>
           {registration ? "Почта нового участника" : "Почта репетитора"}
           <input
+            readOnly={busy}
             name="address"
             type="email"
             onChange={() => {
@@ -156,33 +190,18 @@ export function Community({
             required
           />
         </label>
-        <button disabled={busy}>
-          {registration ? "Создать код" : "Пригласить в друзья"}
-        </button>
         {registration && (
           <button className="primary" value="mail" disabled={busy}>
             Отправить приглашение
           </button>
         )}
+        <button disabled={busy}>
+          {registration ? "Создать код" : "Пригласить в друзья"}
+        </button>
         {letter && Boolean(letter.code) === registration && (
           <>
             <small>{letter.email}</small>
-            {letter.code && (
-              <>
-                <code>{letter.code}</code>
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigator.clipboard.writeText(letter.code!).then(
-                      () => reportCode("Код скопирован"),
-                      () => reportCode("Скопируйте код вручную"),
-                    )
-                  }
-                >
-                  Скопировать код
-                </button>
-              </>
-            )}
+            {letter.code && <code className="select-all">{letter.code}</code>}
             {!registration && (
               <a
                 className="primary mail"
@@ -267,8 +286,8 @@ export function Community({
       })}
       <h3>Приглашения на сайт</h3>
       <small>
-        Создайте код на 7 дней или откройте готовое приглашение в почтовом
-        приложении. Письмо нужно отправить вручную.
+        Письмо откроется в почтовом приложении. Кнопка «Создать код» скопирует
+        код для указанной почты. Код действует 7 дней.
       </small>
       {invitation(true)}
       {registrationNotice && <p role="status">{registrationNotice}</p>}

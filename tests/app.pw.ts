@@ -158,7 +158,18 @@ test("Пастельный цвет профиля и персональные �
   await expect(page.getByText("Связи педагогов")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator(".palette")).toHaveCount(0);
-  await expect(page.getByText("Создать код")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Создать код", exact: true }),
+  ).toBeVisible();
+  const invitations = page
+    .getByLabel("Почта нового участника")
+    .locator("..")
+    .locator("..");
+  await expect(invitations.getByRole("button")).toHaveText([
+    "Отправить приглашение",
+    "Создать код",
+  ]);
+
   await expect(page.getByText("Отправить приглашение")).toBeVisible();
   await expect(page.getByText("Пригласить в друзья")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
