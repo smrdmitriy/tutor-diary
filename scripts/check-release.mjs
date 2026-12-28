@@ -38,6 +38,22 @@ try {
   await expect(page.getByRole("button", { name: "Войти" })).toBeVisible();
   await page.getByRole("button", { name: "Регистрация" }).click();
   await expect(page.getByLabel("Код приглашения")).toBeVisible();
+  // Перехватываем запрос до сети. Тест не создаёт аккаунт и не отправляет письмо.
+  let target;
+  await page.route("**/auth/v1/signup**", async (route) => {
+    target = new URL(route.request().url()).searchParams.get("redirect_to");
+    await route.fulfill({
+      json: { id: "test-user", email: "test@example.invalid" },
+      headers: { "access-control-allow-origin": "*" },
+    });
+  });
+  await page.locator("[name=teacher]").fill("Проверка");
+  await page.locator("[name=email]").fill("test@example.invalid");
+  await page.locator("[name=password]").fill("Test-123");
+  await page.locator("[name=again]").fill("Test-123");
+  await page.getByRole("button", { name: "Регистрация" }).click();
+  await expect(page.getByRole("status")).toContainText("Подтвердите почту");
+  expect(target).toEqual(new URL("./", url).href);
   console.log(
     "Проверены сборка, стартовая страница и форма регистрации",
     url.href,

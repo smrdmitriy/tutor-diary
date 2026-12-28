@@ -1,3 +1,4 @@
+import { passwordError, returnUrl } from "./auth";
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { motion } from "framer-motion";
@@ -23,7 +24,11 @@ function App() {
         (!localStorage.theme &&
           matchMedia("(prefers-color-scheme:dark)").matches),
     ),
-    [msg, say] = useState(""),
+    [msg, say] = useState(
+      new URLSearchParams(location.hash.slice(1)).has("error")
+        ? "Ссылка недействительна или уже использована. Если почта подтверждена, войдите с паролем."
+        : "",
+    ),
     [busy, wait] = useState(false),
     [visible, show] = useState(false);
   useEffect(() => {
@@ -67,7 +72,7 @@ function App() {
       get = (n: string) => String(f.get(n)),
       email = get("email").trim(),
       password = get("password"),
-      redirectTo = location.origin + import.meta.env.BASE_URL;
+      redirectTo = returnUrl;
     if (!api) {
       say("Для работы с аккаунтами подключите Supabase. ");
       return;
@@ -91,10 +96,19 @@ function App() {
           : mode === 2
             ? api.auth.resetPasswordForEmail(email, { redirectTo })
             : api.auth.updateUser({ password }));
-      if (result.error) throw result.error;
+      if (result.error) {
+        const message = passwordError(result.error);
+        if (message) return say(message);
+        throw result.error;
+      }
       if (mode === 3) switchTo(-1);
-      if (mode === 1 || mode === 2)
-        say("Проверьте почту и перейдите по ссылке из письма.");
+      if (mode === 1 && !("session" in result.data && result.data.session)) {
+        switchTo(0);
+        say(
+          "Подтвердите почту по ссылке в письме. Если дневник не откроется автоматически, вернитесь сюда и войдите.",
+        );
+      }
+      if (mode === 2) say("Проверьте почту и перейдите по ссылке из письма.");
     } catch {
       say(
         "Не удалось выполнить запрос. Проверьте данные и подключение. При регистрации укажите уникальное имя и действующий код.",
@@ -194,7 +208,6 @@ function App() {
                           mode ? "new-password" : "current-password"
                         }
                         name="password"
-                        minLength={mode ? 10 : 1}
                         required
                       />
                       <button

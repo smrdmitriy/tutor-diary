@@ -1,9 +1,10 @@
+import { passwordError, returnUrl } from "./auth";
 import { ChevronDown, Check } from "lucide-react";
 import { palette } from "./colors";
 import { Community } from "./Community";
 import { useEffect, useState, useRef } from "react";
 import { api } from "./store";
-import { type DB, clamp, today, min } from "./model";
+import { type DB, today } from "./model";
 import { keyOf, zone } from "./local";
 
 export function Preferences({
@@ -108,11 +109,12 @@ export function Preferences({
               return set("Пароли не совпадают");
             const { error } = await api.auth.updateUser(
               type === "email" ? { email: value } : { password: value },
-              { emailRedirectTo: location.origin + import.meta.env.BASE_URL },
+              { emailRedirectTo: returnUrl },
             );
             if (error)
               return set(
-                "Изменение не сохранено. Проверьте данные и повторно войдите в аккаунт.",
+                passwordError(error) ??
+                  "Изменение не сохранено. Проверьте данные и повторно войдите в аккаунт.",
               );
             form.reset();
             set(
@@ -128,8 +130,7 @@ export function Preferences({
               type={type}
               required
               name={type}
-              placeholder={type === "email" ? email : "От 10 символов"}
-              minLength={type === "password" ? 10 : undefined}
+              placeholder={type === "email" ? email : undefined}
               autoComplete={type === "email" ? "email" : "new-password"}
             />
           </label>
@@ -152,8 +153,11 @@ export function Preferences({
       <p role="status">{message}</p>
       <h3>Учебный год</h3>
       <small>
-        Начало текущего периода · {prefs.start || min}. Изменения касаются
-        только вашей статистики. История и расписание сохранятся.
+        {prefs.start
+          ? "Начало текущего периода · " + prefs.start
+          : "За всё время"}
+        . Изменения касаются только вашей статистики. История и расписание
+        сохранятся.
       </small>
       <form
         onSubmit={(e) => {
@@ -174,8 +178,8 @@ export function Preferences({
           <input
             type="date"
             name="start"
-            min={min}
-            defaultValue={clamp(today(zone(db)))}
+
+            defaultValue={today(zone(db))}
             required
           />
         </label>

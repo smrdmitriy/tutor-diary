@@ -21,9 +21,8 @@ import { motion } from "framer-motion";
 import { api, demo, read, write } from "./store";
 import {
   add,
-  min,
+  monday,
   today,
-  clamp,
   empty,
   change,
   mark,
@@ -65,7 +64,7 @@ export default function Diary({
     [state, report] = useState("Загрузка…"),
     [page, nav] = useState(0),
     [view, period] = useState(1),
-    [date, jump] = useState(clamp(today())),
+    [date, jump] = useState(today()),
     [filter, select] = useState(""),
     [edit, open] = useState<Edit>(),
     [busy, wait] = useState(false);
@@ -87,7 +86,7 @@ export default function Diary({
       try {
         const data = await read();
         if (!alive) return;
-        if (!ready.current) jump(clamp(today(zone(data))));
+        if (!ready.current) jump(today(zone(data)));
         accept(data);
         select((old) => (data.teachers?.includes(old) ? old : ""));
         if (!writing.current)
@@ -123,7 +122,7 @@ export default function Diary({
       if (channel) void api!.removeChannel(channel);
     };
   }, []);
-  async function save(next: DB, base = db) {
+  async function save(next: DB, base = db, selected?: string) {
     if (writing.current) return;
     if (!navigator.onLine && !demo) {
       report("Нет подключения");
@@ -134,6 +133,7 @@ export default function Diary({
     report("Сохранение…");
     try {
       accept(await write(base, next));
+      if (selected) jump(selected);
       open(undefined);
       report(connected.current ? synced : "Подключение…");
     } catch (e) {
@@ -153,7 +153,7 @@ export default function Diary({
       wait(false);
     }
   }
-  const first = view === 2 ? month(date, 0) : date;
+  const first = view === 2 ? month(date, 0) : view === 1 ? monday(date) : date;
   const last =
     view === 2 ? add(month(date, 1), -1) : view === 1 ? add(first, 6) : date;
   const days = [];
@@ -164,7 +164,7 @@ export default function Diary({
   const teachers = db.teachers ?? [user];
   const done = counted(db).filter((m) => m.status === 1);
   const shift = (n: number) =>
-    jump(clamp(view === 2 ? month(date, n) : add(date, n * (view ? 7 : 1))));
+    jump(view === 2 ? month(date, n) : add(date, n * (view ? 7 : 1)));
   return (
     <main className="app">
       <header>
@@ -208,18 +208,14 @@ export default function Diary({
           </div>
           <div className="bar">
             <div className="flex items-center gap-1">
-              <button
-                aria-label="Назад"
-                disabled={first <= min}
-                onClick={() => shift(-1)}
-              >
+              <button aria-label="Назад" onClick={() => shift(-1)}>
                 <ChevronLeft />
               </button>
               <b>
                 {view === 2
                   ? fmt(date, { month: "long", year: "numeric" })
                   : view === 1
-                    ? fmt(clamp(first), { day: "numeric", month: "short" }) +
+                    ? fmt(first, { day: "numeric", month: "short" }) +
                       " — " +
                       fmt(last, {
                         day: "numeric",
@@ -236,9 +232,7 @@ export default function Diary({
                 <ChevronRight />
               </button>
             </div>
-            <button onClick={() => jump(clamp(today(zone(db))))}>
-              Сегодня
-            </button>
+            <button onClick={() => jump(today(zone(db)))}>Сегодня</button>
             <select
               aria-label="Период"
               value={view}
@@ -391,7 +385,7 @@ function TeacherFilter({
     </select>
   );
 }
-type Save = (next: DB, base?: DB) => void;
+type Save = (next: DB, base?: DB, selected?: string) => void;
 function Editor({
   base,
   row,
@@ -451,7 +445,7 @@ function Editor({
               )
             )
               return;
-            save(next, base);
+            save(next, base, get("date"));
           } catch (err) {
             alert((err as Error).message);
           }
@@ -497,7 +491,7 @@ function Editor({
             <input
               type="date"
               name="date"
-              min={min}
+
               defaultValue={date}
               required
             />
@@ -508,7 +502,7 @@ function Editor({
               name="time"
               type="time"
               required
-              defaultValue={row?.time ?? "15:00"}
+              defaultValue={row?.time ?? "18:00"}
             />
           </label>
         </div>
@@ -661,7 +655,7 @@ function Students({ db, save }: { db: DB; save: Save }) {
 }
 function Stats({ db }: { db: DB }) {
   const [teacher, filter] = useState(""),
-    [a, start] = useState(db.prefs?.start ?? min),
+    [a, start] = useState(db.prefs?.start ?? ""),
     [b, end] = useState("");
   const rows = counted(db)
     .filter(
@@ -730,7 +724,7 @@ function Stats({ db }: { db: DB }) {
           С
           <input
             type="date"
-            min={min}
+
             max={b}
             value={a}
             onChange={(e) => start(e.target.value)}

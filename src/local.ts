@@ -1,5 +1,5 @@
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
-import { day, add, min, type DB, type Lesson } from "./model";
+import { day, add, type DB, type Lesson } from "./model";
 export const standard = "Europe/Samara";
 export function convert<T extends { date: string; time: string }>(
   row: T,
@@ -28,5 +28,5 @@ export function counted(db: DB) {
   return db.marks
     .filter((m) => m.status && !ignored.has(keyOf(m)))
     .map((m) => local(db, m))
-    .filter((m) => m.date >= (db.prefs?.start || min));
+    .filter((m) => m.date >= (db.prefs?.start || ""));
 }

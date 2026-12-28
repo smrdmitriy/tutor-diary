@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import {
-  min,
+  monday,
   add,
   change,
   day,
@@ -9,6 +9,12 @@ import {
   overlap,
   type Version,
 } from "../src/model";
+const min = "2027-01-01";
+test("Неделя начинается в понедельник", () => {
+  expect(monday(min)).toBe("2026-12-28");
+  expect(monday("2027-01-03")).toBe("2026-12-28");
+  expect(monday("2027-01-04")).toBe("2027-01-04");
+});
 const v: Version = {
   series: "s",
   student: "p",
@@ -24,7 +30,7 @@ const v: Version = {
 };
 const db = change(empty(), v, "all");
 test("Повторения, начало учёта и разовое занятие", () => {
-  expect(() => change(db, { ...v, date: add(min, -1) }, "all")).toThrow();
+  expect(() => change(db, { ...v, date: add(min, -1) }, "all")).not.toThrow();
   expect(day(db, add(min, 700))[0].time).toBe("15:00");
   expect(
     day(change(empty(), { ...v, weekly: false }, "all"), add(min, 7)),

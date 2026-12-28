@@ -1,3 +1,4 @@
+import { returnUrl as link } from "./auth";
 import { ChevronDown, X } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
 import { api } from "./store";
@@ -8,7 +9,16 @@ type Contacts = {
   users: (Person & { email: string; self: boolean })[];
   invites: { email: string; joined: boolean; expired: boolean }[];
 };
-const link = location.origin + import.meta.env.BASE_URL;
+
+const friendErrors: Record<string, string> = {
+  friend_unavailable:
+    "Пользователь не найден. Проверьте адрес и убедитесь, что коллега подтвердил почту.",
+  friend_self: "Это ваша почта. Укажите адрес коллеги.",
+  friend_exists: "Вы уже друзья.",
+  friend_received:
+    "У вас есть входящий запрос от этого пользователя. Примите его ниже.",
+  friend_sent: "Запрос уже отправлен. Дождитесь ответа коллеги.",
+};
 const headings = {
   received: "Входящие запросы",
   sent: "Отправленные запросы",
@@ -117,9 +127,15 @@ export function Community({
       const copied = issuing && !emailNow ? copyCode(code) : null;
       const { data, error } = await request;
       if (error || (issuing && !data)) {
+        if (
+          operation === "invite_friend" &&
+          error?.message.startsWith("friend_")
+        )
+          await refresh();
         report(
           operation === "invite_friend"
-            ? "Проверьте адрес. Нужен другой зарегистрированный пользователь без активного запроса или дружбы."
+            ? (friendErrors[error?.message ?? ""] ??
+                "Запрос не отправлен. Проверьте подключение и повторите попытку.")
             : operation === "issue_code"
               ? "Проверьте адрес. Возможно, пользователь уже зарегистрирован."
               : "Не удалось выполнить действие. Проверьте права и подключение.",

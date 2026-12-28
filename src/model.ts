@@ -1,5 +1,4 @@
-export const min = "2027-01-01",
-  teachers = ["Педагог", "Коллега"] as const;
+export const teachers = ["Педагог", "Коллега"] as const;
 export type Teacher = string;
 export const add = (date: string, n: number) =>
   new Date(Date.parse(date) + 86400000 * n).toISOString().slice(0, 10);
@@ -7,7 +6,8 @@ export const diff = (a: string, b: string) =>
   (Date.parse(a) - Date.parse(b)) / 86400000;
 export const today = (timeZone = "Europe/Samara") =>
   new Date().toLocaleDateString("sv-SE", { timeZone });
-export const clamp = (s: string) => (s < min ? min : s);
+export const monday = (date: string) =>
+  add(date, -((new Date(date).getUTCDay() + 6) % 7));
 export const uid = () => crypto.randomUUID();
 export type Student = { id: string; name: string; archived: boolean };
 export type Slot = {
@@ -71,7 +71,8 @@ export function mark(db: DB, row: Lesson, status: Lesson["status"]) {
   };
 }
 export function change(db: DB, v: Version, scope: string, old?: Lesson) {
-  if (v.date < min || !v.name.trim()) throw Error("Проверьте фамилию и дату");
+  if (!Number.isFinite(Date.parse(v.date)) || !v.name.trim())
+    throw Error("Проверьте фамилию и дату");
   let next = {
     ...db,
     students: db.students.map((s) =>
@@ -138,7 +139,7 @@ export function seed() {
   let db = empty();
   db.teachers = [...teachers];
   db.colors = { [teachers[1]]: "rose" };
-  const date = clamp(today());
+  const date = today();
   [
     "Соколова Алиса",
     "Орлов Матвей",

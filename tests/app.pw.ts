@@ -56,7 +56,7 @@ for (const width of [320, 390, 440, 1440])
     await button("Сохранить").click();
     await expect(card).toContainText("17:30");
     await button("Назад").click();
-    await expect(card).toContainText("15:00");
+    await expect(card).toContainText("18:00");
     await button("Настройки").click();
     await button("Выйти").click();
     await expect(page.locator("article")).toHaveCount(0);
@@ -116,6 +116,10 @@ test("Личные настройки и сброс", async ({ page }) => {
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
   await click("Настройки");
+  await expect(page.locator("input[name=password]")).not.toHaveAttribute(
+    "minlength",
+    /.+/,
+  );
   await page.getByLabel("Аватар").setInputFiles("public/logo.png");
   await expect(page.getByAltText("Аватар")).toBeVisible();
   await expect(page.locator("header img")).toHaveCount(1);
@@ -189,4 +193,13 @@ test("Пастельный цвет профиля и персональные �
     "color",
     "rgb(37, 43, 66)",
   );
+});
+
+test("Восстановление пароля без порога в 10 символов", async ({ page }) => {
+  await page.goto("./#type=recovery");
+  const password = page.locator("input[name=password]");
+  await password.fill("Test-123");
+  await expect(password).toHaveJSProperty("minLength", -1);
+  await page.locator("input[name=again]").fill("Test-123");
+  await expect(page.locator("form:valid")).toBeVisible();
 });
