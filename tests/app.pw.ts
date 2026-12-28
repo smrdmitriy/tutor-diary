@@ -19,6 +19,9 @@ for (const width of [320, 390, 440, 1440])
     };
     await shot("welcome");
     await button("Регистрация").click();
+    await expect(
+      page.getByText(/При первой регистрации администратора/),
+    ).toHaveCount(0);
     await expect(page.getByLabel("Код приглашения")).toBeVisible();
     await fit();
     await button("Назад").click();
@@ -115,6 +118,11 @@ test("Личные настройки и сброс", async ({ page }) => {
   await click("Настройки");
   await page.getByLabel("Аватар").setInputFiles("public/logo.png");
   await expect(page.getByAltText("Аватар")).toBeVisible();
+  await expect(page.locator("header img")).toHaveCount(1);
+  await expect(page.getByAltText("Логотип")).toHaveCount(0);
+  await click("Удалить аватар");
+  await expect(page.getByAltText("Логотип")).toBeVisible();
+  await expect(page.getByAltText("Аватар")).toHaveCount(0);
   await page.getByLabel("Часовой пояс").selectOption("Europe/Moscow");
   page.on("dialog", (d) => d.accept());
   await click("Сбросить статистику");
@@ -133,14 +141,25 @@ test("Пастельный цвет профиля и персональные �
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
   await click("Настройки");
+  await expect(page.locator(".palette")).toHaveCount(0);
+  await click("Цвет моих занятий");
   await expect(page.locator(".sample")).toHaveCount(8);
+  await expect(page.locator(".palette")).toHaveText("");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
   await click("Мятный");
+  await expect(page.locator(".palette")).toHaveCount(0);
+  await click("Цвет моих занятий");
   await expect(page.getByRole("button", { name: "Мятный" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   await expect(page.getByText("Связи педагогов")).toHaveCount(0);
-  await expect(page.getByText("Создать приглашение")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".palette")).toHaveCount(0);
+  await expect(page.getByText("Создать код")).toBeVisible();
+  await expect(page.getByText("Отправить приглашение")).toBeVisible();
   await expect(page.getByText("Пригласить в друзья")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,

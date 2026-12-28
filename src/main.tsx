@@ -169,10 +169,6 @@ function App() {
                   <label>
                     Код приглашения
                     <input name="invite" type="password" autoComplete="off" />
-                    <small>
-                      При первой регистрации администратора оставьте поле
-                      пустым.
-                    </small>
                   </label>
                 </>
               )}

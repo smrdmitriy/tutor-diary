@@ -1,3 +1,4 @@
+import { ChevronDown, X } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
 import { api } from "./store";
 
@@ -23,6 +24,15 @@ function mail(address: string, message: string) {
     encodeURIComponent(message)
   );
 }
+function registrationMail(address: string, code: string) {
+  return mail(
+    address,
+    "Откройте " +
+      link +
+      " и выберите «Регистрация». Одноразовый код на 7 дней: " +
+      code,
+  );
+}
 export function Community({
   revision,
   admin,
@@ -36,6 +46,8 @@ export function Community({
     invites: [],
   });
   const [notice, say] = useState(""),
+    [registrationNotice, reportCode] = useState(""),
+    [adminNotice, reportAdmin] = useState(""),
     [busy, wait] = useState(false);
   const [letter, compose] = useState<{ email: string; code?: string }>();
   const seq = useRef(0);
@@ -60,18 +72,25 @@ export function Community({
     operation: string,
     params: Record<string, string>,
     success: string,
+    emailNow = false,
   ) {
+    const report =
+      operation === "issue_code"
+        ? reportCode
+        : operation === "delete_member"
+          ? reportAdmin
+          : say;
     if (!api) {
-      say("Для приглашений подключите Supabase.");
+      report("Для приглашений подключите Supabase.");
       return;
     }
     if (busy) return;
     wait(true);
-    say("");
+    report("");
     try {
       const { data, error } = await api.rpc(operation, params);
       if (error) {
-        say(
+        report(
           operation === "invite_friend"
             ? "Проверьте адрес. Нужен другой зарегистрированный пользователь без активного запроса или дружбы."
             : operation === "issue_code"
@@ -88,7 +107,9 @@ export function Community({
               ? data
               : undefined,
         });
-      say(success);
+      if (emailNow && operation === "issue_code" && typeof data === "string")
+        location.href = registrationMail(params.address, data);
+      report(success);
       await refresh();
     } finally {
       wait(false);
@@ -102,6 +123,14 @@ export function Community({
           const address = String(
             new FormData(e.currentTarget).get("address"),
           ).trim();
+          const emailNow =
+            registration &&
+            (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
+              "mail";
+          if (emailNow && letter?.code && letter.email === address) {
+            location.href = registrationMail(address, letter.code);
+            return;
+          }
           compose(undefined);
           void send(
             registration ? "issue_code" : "invite_friend",
@@ -109,6 +138,7 @@ export function Community({
             registration
               ? "Приглашение создано. Передайте код получателю."
               : "Запрос появился в кабинете получателя.",
+            emailNow,
           );
         }}
       >
@@ -117,13 +147,23 @@ export function Community({
           <input
             name="address"
             type="email"
+            onChange={() => {
+              if (registration) reportCode("");
+              if (letter && Boolean(letter.code) === registration)
+                compose(undefined);
+            }}
             placeholder="name@example.com"
             required
           />
         </label>
         <button disabled={busy}>
-          {registration ? "Создать приглашение" : "Пригласить в друзья"}
+          {registration ? "Создать код" : "Пригласить в друзья"}
         </button>
+        {registration && (
+          <button className="primary" value="mail" disabled={busy}>
+            Отправить приглашение
+          </button>
+        )}
         {letter && Boolean(letter.code) === registration && (
           <>
             <small>{letter.email}</small>
@@ -134,8 +174,8 @@ export function Community({
                   type="button"
                   onClick={() =>
                     navigator.clipboard.writeText(letter.code!).then(
-                      () => say("Код скопирован"),
-                      () => say("Скопируйте код вручную"),
+                      () => reportCode("Код скопирован"),
+                      () => reportCode("Скопируйте код вручную"),
                     )
                   }
                 >
@@ -143,22 +183,19 @@ export function Community({
                 </button>
               </>
             )}
-            <a
-              className="primary mail"
-              href={mail(
-                letter.email,
-                letter.code
-                  ? "Откройте " +
-                      link +
-                      " и выберите «Регистрация». Одноразовый код на 7 дней: " +
-                      letter.code
-                  : "Приглашаю вас в друзья. Откройте " +
-                      link +
-                      " и выберите «Настройки → Входящие запросы», чтобы ответить.",
-              )}
-            >
-              Открыть письмо для отправки
-            </a>
+            {!registration && (
+              <a
+                className="primary mail"
+                href={mail(
+                  letter.email,
+                  "Приглашаю вас в друзья. Откройте " +
+                    link +
+                    " и выберите «Настройки → Входящие запросы», чтобы ответить.",
+                )}
+              >
+                Открыть письмо для отправки
+              </a>
+            )}
           </>
         )}
       </form>
@@ -167,6 +204,8 @@ export function Community({
   function answer(id: string, operation: string, title: string) {
     return (
       <button
+        className={operation === "remove" ? "unfriend" : undefined}
+        aria-label={title}
         disabled={busy}
         onClick={() => {
           if (
@@ -182,7 +221,7 @@ export function Community({
           );
         }}
       >
-        {title}
+        {operation === "remove" ? <X size={19} /> : title}
       </button>
     );
   }
@@ -204,8 +243,11 @@ export function Community({
               {headings[state]} · {entries.length}
             </b>
             {entries.map((m) => (
-              <div className="contact" key={m.id}>
-                {m.teacher}
+              <div
+                className={state === "friend" ? "contact friend" : "contact"}
+                key={m.id}
+              >
+                <span>{m.teacher}</span>
                 <div className="bar">
                   {state === "received" ? (
                     <>
@@ -215,7 +257,7 @@ export function Community({
                   ) : state === "sent" ? (
                     answer(m.id, "cancel", "Отозвать запрос")
                   ) : (
-                    answer(m.id, "remove", "Удалить из друзей")
+                    answer(m.id, "remove", "Удалить из друзей: " + m.teacher)
                   )}
                 </div>
               </div>
@@ -225,10 +267,11 @@ export function Community({
       })}
       <h3>Приглашения на сайт</h3>
       <small>
-        Код действует 7 дней. Регистрация не открывает доступ к расписанию.
-        После регистрации отправьте запрос в друзья.
+        Создайте код на 7 дней или откройте готовое приглашение в почтовом
+        приложении. Письмо нужно отправить вручную.
       </small>
       {invitation(true)}
+      {registrationNotice && <p role="status">{registrationNotice}</p>}
       {book.invites.map((i) => (
         <div className="contact" key={i.email}>
           {i.email}
@@ -244,12 +287,16 @@ export function Community({
       {admin && (
         <>
           <h3>Все пользователи · {book.users.length}</h3>
+          {adminNotice && <p role="status">{adminNotice}</p>}
           {book.users.map((u) => (
-            <div className="contact" key={u.id}>
-              <b>
-                {u.teacher}
-                {u.self ? " · Вы" : ""}
-              </b>
+            <details className="account" name="user-list" key={u.id}>
+              <summary>
+                <span>
+                  {u.teacher}
+                  {u.self ? " · Вы" : ""}
+                </span>
+                <ChevronDown size={18} />
+              </summary>
               <small>{u.email}</small>
               {!u.self && (
                 <>
@@ -306,7 +353,7 @@ export function Community({
                   </div>
                 </>
               )}
-            </div>
+            </details>
           ))}
         </>
       )}

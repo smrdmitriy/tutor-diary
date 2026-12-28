@@ -1,6 +1,7 @@
+import { ChevronDown, Check } from "lucide-react";
 import { palette } from "./colors";
 import { Community } from "./Community";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { api } from "./store";
 import { type DB, clamp, today, min } from "./model";
 import { keyOf, zone } from "./local";
@@ -57,25 +58,10 @@ export function Preferences({
   return (
     <>
       <h3>Профиль</h3>
-      <fieldset>
-        <legend>Цвет моих занятий</legend>
-        <div className="palette">
-          {palette.map(([id, name, hex]) => (
-            <button
-              type="button"
-              className="sample"
-              aria-label={name}
-              key={id}
-              style={{ background: hex }}
-              aria-pressed={(prefs.color ?? "sky") === id}
-              onClick={() => update({ color: id })}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-        <small>Друзья увидят ваши занятия в этом цвете.</small>
-      </fieldset>
+      <ColorPicker
+        value={prefs.color ?? "sky"}
+        choose={(color) => update({ color })}
+      />
       <label>
         <span className="upload">Загрузить аватар</span>
         <input
@@ -215,5 +201,83 @@ export function Preferences({
       ) : null}
       <Community revision={db.revision} admin={!!db.admin} />
     </>
+  );
+}
+
+function ColorPicker({
+  value,
+  choose,
+}: {
+  value: string;
+  choose: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const chosen = palette.find(([id]) => id === value) ?? palette[0];
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(e: PointerEvent) {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [open]);
+  function close() {
+    setOpen(false);
+    trigger.current?.focus();
+  }
+  return (
+    <div
+      ref={root}
+      className="picker"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && open) close();
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget) && e.relatedTarget)
+          setOpen(false);
+      }}
+    >
+      <div className="bar">
+        Цвет моих занятий
+        <button
+          type="button"
+          ref={trigger}
+          aria-label="Цвет моих занятий"
+          aria-expanded={open}
+          aria-controls="pastels"
+          onClick={() => setOpen(!open)}
+        >
+          <span style={{ background: chosen[2] }} />
+          <ChevronDown size={18} />
+        </button>
+      </div>
+      {open && (
+        <div
+          className="palette"
+          role="group"
+          id="pastels"
+          aria-label="Пастельные цвета"
+        >
+          {palette.map(([id, name, hex]) => (
+            <button
+              type="button"
+              className="sample"
+              key={id}
+              aria-label={name}
+              style={{ background: hex }}
+              aria-pressed={value === id}
+              onClick={() => {
+                close();
+                if (id !== value) choose(id);
+              }}
+            >
+              {value === id && <Check size={18} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

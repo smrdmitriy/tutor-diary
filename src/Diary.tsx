@@ -168,9 +168,10 @@ export default function Diary({
   return (
     <main className="app">
       <header>
-        <img src="./logo.png" width="64" alt="Логотип" />
-        {db.prefs?.avatar && (
+        {db.prefs?.avatar ? (
           <img src={db.prefs.avatar} className="avatar" alt="Аватар" />
+        ) : (
+          <img src="./logo.png" width="64" alt="Логотип" />
         )}
         <div className="grow">
           <h1>Дневник репетитора</h1>

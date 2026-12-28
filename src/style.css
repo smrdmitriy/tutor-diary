@@ -590,22 +590,82 @@ label:focus-within .upload {
   color: #252b42;
   --muted: #4e5870;
 }
+.picker {
+  position: relative;
+}
+.picker .bar button {
+  flex-grow: 0;
+  padding: 7px 10px;
+}
+.picker button span {
+  width: 64px;
+  height: 26px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px #0001;
+}
 .palette {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 3;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
-  gap: 10px;
-  margin: 12px 0;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  padding: 12px;
+  width: min(264px, 100%);
+  background: var(--solid);
+  border: 1px solid var(--edge);
+  border-radius: 20px;
+  box-shadow: 0 12px 32px #2839692e;
 }
 .sample {
-  padding: 9px 5px;
-  font-size: 14px;
+  padding: 0;
+  min-height: 44px;
 }
 .sample[aria-pressed="true"] {
-  outline: 2px solid #3475de;
+  outline: 2px solid var(--blue);
   outline-offset: 1px;
+  box-shadow: none;
 }
-.sample[aria-pressed="true"]::before {
-  content: "✓";
+.contact.friend,
+.panel .account summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.contact.friend {
+  padding: 4px 0;
+}
+.friend .bar,
+.account svg {
+  flex: 0 0 auto;
+}
+.friend .unfriend {
+  color: var(--muted);
+  padding: 0;
+  width: 44px;
+}
+.panel .account {
+  margin: 0;
+  padding: 0;
+}
+.account summary {
+  font-size: 16px;
+  color: inherit;
+  text-align: left;
+}
+.account[open] summary svg,
+.picker [aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.account small {
+  display: block;
+  margin: 4px 0 12px;
+}
+.account .bar button {
+  flex: 1;
+  font-size: 14px;
 }
 .contact {
   border-top: 1px solid #8797b533;
