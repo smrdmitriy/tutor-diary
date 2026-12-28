@@ -36,8 +36,6 @@ jobs:
           PROJECT_URL: ${{ vars.VITE_SUPABASE_URL }}
           PROJECT_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
       - uses: actions/configure-pages@v5
-        with:
-          enablement: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -50,3 +48,4 @@ jobs:
           curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors "$URL" -o /tmp/diary.html
           grep -F '<title>Дневник репетитора</title>' /tmp/diary.html
           curl -fsSL "${URL%/}/manifest.webmanifest" | grep -F 'Дневник репетитора'
+          node scripts/check-release.mjs "$URL"
