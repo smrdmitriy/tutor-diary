@@ -12,7 +12,8 @@ export async function read(): Promise<DB> {
     return JSON.parse(localStorage[storage]);
   }
   const { data, error } = await api.rpc("diary");
-  if (error || !data) throw Error();
+  if (error) throw Error(error.message);
+  if (!data) throw Error("access_revoked");
   return data;
 }
 export async function write(before: DB, next: DB) {

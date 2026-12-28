@@ -127,3 +127,36 @@ test("Личные настройки и сброс", async ({ page }) => {
   await click("Дневник");
   await expect(page.locator("strong").first()).toHaveText("1");
 });
+test("Пастельный цвет профиля и персональные приглашения", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 820 });
+  await page.goto("./#fixture");
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Настройки");
+  await expect(page.locator(".sample")).toHaveCount(8);
+  await click("Мятный");
+  await expect(page.getByRole("button", { name: "Мятный" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByText("Связи педагогов")).toHaveCount(0);
+  await expect(page.getByText("Создать приглашение")).toBeVisible();
+  await expect(page.getByText("Пригласить в друзья")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  await page.reload();
+  await expect(page.locator("article").first()).toHaveCSS(
+    "background-color",
+    "rgb(211, 242, 222)",
+  );
+  await expect(page.locator("article").nth(1)).toHaveCSS(
+    "background-color",
+    "rgb(249, 220, 232)",
+  );
+  await page.getByRole("button", { name: "Сменить тему" }).first().click();
+  await expect(page.locator("article").first()).toHaveCSS(
+    "color",
+    "rgb(37, 43, 66)",
+  );
+});

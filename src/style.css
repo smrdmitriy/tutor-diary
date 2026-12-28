@@ -584,3 +584,46 @@ header .grow {
 label:focus-within .upload {
   outline: 2px solid var(--blue);
 }
+.tinted,
+.sample,
+.sample[aria-pressed="true"] {
+  color: #252b42;
+  --muted: #4e5870;
+}
+.palette {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.sample {
+  padding: 9px 5px;
+  font-size: 14px;
+}
+.sample[aria-pressed="true"] {
+  outline: 2px solid #3475de;
+  outline-offset: 1px;
+}
+.sample[aria-pressed="true"]::before {
+  content: "✓";
+}
+.contact {
+  border-top: 1px solid #8797b533;
+  padding: 12px 0;
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.contact .bar > button {
+  flex: 1;
+  font-size: 14px;
+}
+.panel fieldset {
+  min-width: 0;
+}
+.panel input.sr-only {
+  width: 1px;
+  min-height: 1px;
+  padding: 0;
+  border: 0;
+}

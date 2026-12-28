@@ -123,5 +123,73 @@ test("Команда, адресные коды и взаимная видимо
   ).rejects.toThrow();
   await link(false);
   expect((await snapshot()).versions).toHaveLength(0);
+  await link(true);
+  await pg.exec("reset role");
+  await pg.exec(
+    readFileSync("supabase/migrations/20270103000000_friends.sql", "utf8"),
+  );
+  await enter(admin);
+  expect((await snapshot()).versions).toHaveLength(0);
+  await expect(link(true)).rejects.toThrow();
+  const contacts = async () =>
+    (
+      await pg.query<{
+        c: {
+          friends: { state: string }[];
+          users: unknown[];
+          invites: unknown[];
+        };
+      }>("select contacts() c")
+    ).rows[0].c;
+  const remove = (id: string) => pg.query("select delete_member($1)", [id]);
+  const action = (id: string, op: string) =>
+    pg.query("select friend_action($1,$2)", [id, op]);
+  expect((await contacts()).users).toHaveLength(2);
+  await expect(remove(admin)).rejects.toThrow();
+  await pg.query("select invite_friend('test@example.com')");
+  await expect(action(member, "accept")).rejects.toThrow();
+  expect((await snapshot()).versions).toHaveLength(0);
+  await enter(member);
+  expect((await contacts()).users).toHaveLength(0);
+  expect((await contacts()).friends[0].state).toBe("received");
+  await expect(remove(admin)).rejects.toThrow();
+  await action(admin, "decline");
+  await pg.query("select invite_friend('smrdmitriy@gmail.com')");
+  await action(admin, "cancel");
+  expect((await contacts()).friends).toHaveLength(0);
+  await pg.query("select invite_friend('smrdmitriy@gmail.com')");
+  const token = (
+    await pg.query<{ t: string }>("select issue_code('new@example.com') t")
+  ).rows[0].t;
+  expect((await contacts()).invites).toHaveLength(1);
+  await pg.query("select preferences($1,$2)", [
+    (await snapshot()).revision,
+    { color: "mint" },
+  ]);
+  await expect(
+    pg.query("select preferences($1,$2)", [
+      (await snapshot()).revision,
+      { color: "black" },
+    ]),
+  ).rejects.toThrow();
+  await enter(admin);
+  await action(member, "accept");
+  expect((await snapshot()).colors?.["Участник"]).toBe("mint");
+  expect((await snapshot()).versions).toHaveLength(1);
+  const third = await register("new@example.com", "Третий", token);
+  await pg.exec(
+    "reset role;update auth.users set email_confirmed_at=now();set role authenticated",
+  );
+  expect((await snapshot()).versions).toHaveLength(0);
+  await enter(admin);
+  expect((await contacts()).users).toHaveLength(3);
+  await action(member, "remove");
+  expect((await snapshot()).versions).toHaveLength(0);
+  await remove(member);
+  expect((await contacts()).users).toHaveLength(2);
+  await enter(member);
+  expect(await snapshot()).toBeNull();
+  await enter(third);
+  expect((await snapshot()).teachers).toEqual(["Третий"]);
   await pg.close();
 }, 45000);

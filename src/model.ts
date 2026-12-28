@@ -29,8 +29,10 @@ export type Lesson = Version & { status: 0 | 1 | 2 };
 export type DB = {
   revision: number;
   teachers?: string[];
+  colors?: Record<string, string>;
   admin?: boolean;
   prefs?: {
+    color?: string;
     zone?: string;
     avatar?: string;
     start?: string;
@@ -135,6 +137,7 @@ export function overlap(db: DB, v: Version) {
 export function seed() {
   let db = empty();
   db.teachers = [...teachers];
+  db.colors = { [teachers[1]]: "rose" };
   const date = clamp(today());
   [
     "Соколова Алиса",

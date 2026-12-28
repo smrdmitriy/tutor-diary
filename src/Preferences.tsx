@@ -1,3 +1,5 @@
+import { palette } from "./colors";
+import { Community } from "./Community";
 import { useEffect, useState } from "react";
 import { api } from "./store";
 import { type DB, clamp, today, min } from "./model";
@@ -55,6 +57,25 @@ export function Preferences({
   return (
     <>
       <h3>Профиль</h3>
+      <fieldset>
+        <legend>Цвет моих занятий</legend>
+        <div className="palette">
+          {palette.map(([id, name, hex]) => (
+            <button
+              type="button"
+              className="sample"
+              aria-label={name}
+              key={id}
+              style={{ background: hex }}
+              aria-pressed={(prefs.color ?? "sky") === id}
+              onClick={() => update({ color: id })}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <small>Друзья увидят ваши занятия в этом цвете.</small>
+      </fieldset>
       <label>
         <span className="upload">Загрузить аватар</span>
         <input
@@ -192,136 +213,7 @@ export function Preferences({
           Вернуть всю статистику
         </button>
       ) : null}
-      {db.admin && <Admin revision={db.revision} />}
-    </>
-  );
-}
-type Member = { id: string; teacher: string };
-function Admin({ revision }: { revision: number }) {
-  const [members, list] = useState<Member[]>([]),
-    [links, connect] = useState<{ a: string; b: string }[]>([]),
-    [invite, set] = useState<{ address: string; code: string }>();
-  async function refresh() {
-    if (!api) return;
-    const people = await api
-      .from("profiles")
-      .select("teacher,id")
-      .eq("active", true);
-    const pairs = await api.from("connections").select("a,b");
-    if (people.error || pairs.error)
-      return alert("Не удалось загрузить список педагогов");
-    list(people.data);
-    connect(pairs.data);
-  }
-  useEffect(() => {
-    void refresh();
-  }, [revision]);
-  async function change(x: string, y: string, enabled: boolean) {
-    if (!api) return;
-    const { error } = await api.rpc("connect_teachers", { x, y, enabled });
-    if (error) return alert("Не удалось изменить доступ");
-    await refresh();
-  }
-  return (
-    <>
-      <h3>Администрирование</h3>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!api) return;
-          const address = String(
-            new FormData(e.currentTarget).get("address"),
-          ).trim();
-          set(undefined);
-          const { data, error } = await api.rpc("issue_code", { address });
-          if (error)
-            return alert(
-              "Проверьте адрес. Возможно, пользователь уже зарегистрирован.",
-            );
-          set({ address, code: data });
-        }}
-      >
-        <label>
-          Почта участника
-          <input name="address" type="email" required />
-        </label>
-        <button>Создать приглашение</button>
-      </form>
-      {invite && (
-        <>
-          <p>{invite.address} · Код на 7 дней</p>
-          <code>{invite.code}</code>
-          <a
-            className="primary mail"
-            href={
-              "mailto:" +
-              encodeURIComponent(invite.address).replace("%40", "@") +
-              "?subject=" +
-              encodeURIComponent("Дневник репетитора · Приглашение") +
-              "&body=" +
-              encodeURIComponent(
-                "Откройте " +
-                  location.origin +
-                  import.meta.env.BASE_URL +
-                  " и выберите «Регистрация». Одноразовый код на 7 дней: " +
-                  invite.code,
-              )
-            }
-          >
-            Открыть письмо для отправки
-          </a>
-          <button
-            onClick={() =>
-              navigator.clipboard.writeText(invite.code).then(
-                () => alert("Код скопирован"),
-                () => alert("Скопируйте код вручную"),
-              )
-            }
-          >
-            Скопировать код
-          </button>
-        </>
-      )}
-      <h3>Связи педагогов</h3>
-      <small>
-        Связанные педагоги видят занятия и имена учеников друг друга.
-        Комментарии и редактирование остаются личными.
-      </small>
-      {members.length < 2 ? (
-        <p>Для связи нужны два зарегистрированных педагога.</p>
-      ) : (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget),
-              x = String(f.get("a")),
-              y = String(f.get("b"));
-            if (x === y) return alert("Выберите разных педагогов");
-            void change(x, y, true);
-          }}
-        >
-          {["a", "b"].map((k, i) => (
-            <label key={k}>
-              Педагог {i + 1}
-              <select name={k} defaultValue={members[i].id}>
-                {members.map((m) => (
-                  <option value={m.id} key={m.id}>
-                    {m.teacher}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-          <button>Связать расписания</button>
-        </form>
-      )}
-      {links.map(({ a, b }) => (
-        <div className="bar" key={a + b}>
-          {members.find((m) => m.id === a)?.teacher} ↔{" "}
-          {members.find((m) => m.id === b)?.teacher}
-          <button onClick={() => change(a, b, false)}>Отключить</button>
-        </div>
-      ))}
+      <Community revision={db.revision} admin={!!db.admin} />
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { tint } from "./colors";
 import { Preferences } from "./Preferences";
 import { zone, standard, local, visible, convert, counted } from "./local";
 import writeXlsxFile from "write-excel-file/browser";
@@ -88,10 +89,15 @@ export default function Diary({
         if (!alive) return;
         if (!ready.current) jump(clamp(today(zone(data))));
         accept(data);
+        select((old) => (data.teachers?.includes(old) ? old : ""));
         if (!writing.current)
           report(connected.current ? synced : "Подключение…");
-      } catch {
-        if (alive) report("Ошибка загрузки");
+      } catch (err) {
+        if (alive && err instanceof Error && err.message === "access_revoked") {
+          set(empty());
+          open(undefined);
+          void api?.auth.signOut({ scope: "local" });
+        } else if (alive) report("Ошибка загрузки");
       }
     }
     const channel = api
@@ -186,7 +192,11 @@ export default function Diary({
         <>
           <div className="stats">
             {["Всего", ...teachers].map((t, i) => (
-              <div className={"glass color" + i} key={t}>
+              <div
+                className={i ? "glass tinted" : "glass"}
+                style={i ? { backgroundColor: tint(db, t, user) } : undefined}
+                key={i + ":" + t}
+              >
                 {t}
                 <strong>
                   {i ? done.filter((m) => m.teacher === t).length : done.length}
@@ -279,9 +289,8 @@ export default function Diary({
                     .map(({ raw, m }) => (
                       <article
                         key={m.series + m.n}
-                        className={
-                          m.teacher === teachers[0] ? "color1" : "color2"
-                        }
+                        className="tinted"
+                        style={{ backgroundColor: tint(db, m.teacher, user) }}
                       >
                         <b>{m.time}</b> · {m.duration} мин
                         <h3>{m.name}</h3>
