@@ -24,12 +24,29 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run e2e
-      - run: npm run build
+      - name: Собрать сайт
+        run: |
+          if [ -n "$PROJECT_URL" ] || [ -n "$PROJECT_KEY" ]; then
+            test -n "$PROJECT_URL" && test -n "$PROJECT_KEY" || exit 1
+            export VITE_SUPABASE_URL="$PROJECT_URL" VITE_SUPABASE_PUBLISHABLE_KEY="$PROJECT_KEY"
+          fi
+          npm run build
+          grep -ql "dzksywzldwtttzmlsuoe.supabase.co" dist/assets/*.js || test -n "$PROJECT_URL"
         env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          PROJECT_URL: ${{ vars.VITE_SUPABASE_URL }}
+          PROJECT_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
       - uses: actions/deploy-pages@v4
         id: deploy
+      - name: Проверить опубликованный дневник
+        env:
+          URL: ${{ steps.deploy.outputs.page_url }}
+        run: |
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors "$URL" -o /tmp/diary.html
+          grep -F '<title>Дневник репетитора</title>' /tmp/diary.html
+          curl -fsSL "${URL%/}/manifest.webmanifest" | grep -F 'Дневник репетитора'
