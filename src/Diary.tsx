@@ -1,3 +1,6 @@
+import { Preferences } from "./Preferences";
+import { zone, standard, local, visible, convert, counted } from "./local";
+import writeXlsxFile from "write-excel-file/browser";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   CalendarDays,
@@ -20,11 +23,9 @@ import {
   min,
   today,
   clamp,
-  teachers,
   empty,
   change,
   mark,
-  day,
   uid,
   overlap,
   type Teacher,
@@ -85,6 +86,7 @@ export default function Diary({
       try {
         const data = await read();
         if (!alive) return;
+        if (!ready.current) jump(clamp(today(zone(data))));
         accept(data);
         if (!writing.current)
           report(connected.current ? synced : "Подключение…");
@@ -153,15 +155,19 @@ export default function Diary({
     for (let i = 0; i < (new Date(first).getUTCDay() + 6) % 7; i++)
       days.push("blank" + i);
   for (let d = first; d <= last; d = add(d, 1)) days.push(d);
-  const done = db.marks.filter((m) => m.status === 1);
+  const teachers = db.teachers ?? [user];
+  const done = counted(db).filter((m) => m.status === 1);
   const shift = (n: number) =>
     jump(clamp(view === 2 ? month(date, n) : add(date, n * (view ? 7 : 1))));
   return (
     <main className="app">
       <header>
         <img src="./logo.png" width="64" alt="Логотип" />
+        {db.prefs?.avatar && (
+          <img src={db.prefs.avatar} className="avatar" alt="Аватар" />
+        )}
         <div className="grow">
-          <h1>Репетиторство по информатике</h1>
+          <h1>Дневник репетитора</h1>
           <small>
             {user} · <span role="status">{state}</span>
           </small>
@@ -219,7 +225,9 @@ export default function Diary({
                 <ChevronRight />
               </button>
             </div>
-            <button onClick={() => jump(clamp(today()))}>Сегодня</button>
+            <button onClick={() => jump(clamp(today(zone(db))))}>
+              Сегодня
+            </button>
             <select
               aria-label="Период"
               value={view}
@@ -231,7 +239,11 @@ export default function Diary({
                 </option>
               ))}
             </select>
-            <TeacherFilter value={filter} select={select} />
+            <TeacherFilter
+              teachers={db.teachers ?? []}
+              value={filter}
+              select={select}
+            />
             <button
               className="primary grow"
               disabled={!ready.current}
@@ -248,7 +260,9 @@ export default function Diary({
               ) : (
                 <section
                   key={d}
-                  className={"glass day " + (today() === d ? "today" : "")}
+                  className={
+                    "glass day " + (today(zone(db)) === d ? "today" : "")
+                  }
                 >
                   <div className="bar">
                     <b>{fmt(d)}</b>
@@ -260,9 +274,9 @@ export default function Diary({
                       <Plus />
                     </button>
                   </div>
-                  {day(db, d)
-                    .filter((m) => !filter || m.teacher === filter)
-                    .map((m) => (
+                  {visible(db, d)
+                    .filter(({ m }) => !filter || m.teacher === filter)
+                    .map(({ raw, m }) => (
                       <article
                         key={m.series + m.n}
                         className={
@@ -274,37 +288,39 @@ export default function Diary({
                         {m.teacher}
                         <small className="block">{statuses[m.status]}</small>
                         {m.note && <p>{m.note}</p>}
-                        <div className="actions">
-                          {[Check, X, Pencil].map((Icon, i) => (
-                            <button
-                              disabled={busy}
-                              key={i}
-                              aria-label={
-                                i === 2 ? "Редактировать" : statuses[i + 1]
-                              }
-                              aria-pressed={
-                                i === 2 ? undefined : m.status === i + 1
-                              }
-                              onClick={() =>
-                                i === 2
-                                  ? open({ row: m, date: d, base: db })
-                                  : save(
-                                      mark(
-                                        db,
-                                        m,
-                                        m.status === i + 1
-                                          ? 0
-                                          : i === 0
-                                            ? 1
-                                            : 2,
-                                      ),
-                                    )
-                              }
-                            >
-                              <Icon />
-                            </button>
-                          ))}
-                        </div>
+                        {m.teacher === user && (
+                          <div className="actions">
+                            {[Check, X, Pencil].map((Icon, i) => (
+                              <button
+                                disabled={busy}
+                                key={i}
+                                aria-label={
+                                  i === 2 ? "Редактировать" : statuses[i + 1]
+                                }
+                                aria-pressed={
+                                  i === 2 ? undefined : m.status === i + 1
+                                }
+                                onClick={() =>
+                                  i === 2
+                                    ? open({ row: m, date: d, base: db })
+                                    : save(
+                                        mark(
+                                          db,
+                                          raw,
+                                          m.status === i + 1
+                                            ? 0
+                                            : i === 0
+                                              ? 1
+                                              : 2,
+                                        ),
+                                      )
+                                }
+                              >
+                                <Icon />
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </article>
                     ))}
                 </section>
@@ -318,7 +334,11 @@ export default function Diary({
       {page === 3 && (
         <section className="glass panel">
           <h2>Настройки</h2>
-          <p>{user} · Самара (UTC+4)</p>
+          <p>
+            {user}
+            {db.admin ? " · Администратор" : ""}
+          </p>
+          <Preferences db={db} save={save} />
           <div className="bar">Светлая / тёмная тема {toggle}</div>
           {demo && <p>Деморежим. Не вводите реальные данные учеников.</p>}
           <button onClick={exit}>
@@ -340,9 +360,11 @@ export default function Diary({
   );
 }
 function TeacherFilter({
+  teachers,
   value,
   select,
 }: {
+  teachers: string[];
   value: string;
   select: (x: string) => void;
 }) {
@@ -373,7 +395,9 @@ function Editor({
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
-  const [surname, ...first] = (row?.name ?? "").split(" ");
+  const students = base.students.filter(
+    (s) => !s.archived || s.id === row?.student,
+  );
   const fixed = row?.status === 1;
   return (
     <dialog ref={dialog} onCancel={close}>
@@ -384,20 +408,22 @@ function Editor({
           e.preventDefault();
           const data = new FormData(e.currentTarget),
             get = (n: string) => String(data.get(n) ?? "").trim();
-          const name = [get("surname"), get("first")].join(" ").trim();
-          if (!get("surname")) return alert("Укажите фамилию");
-          const student =
-            base.students.find(
-              (s) => s.name.toLowerCase() === name.toLowerCase(),
-            )?.id ?? uid();
+          const student = get("student");
+          const name = students.find((s) => s.id === student)?.name;
+          if (!name)
+            return alert("Сначала добавьте ученика в разделе «Ученики»");
           const v: Version = {
             series: row?.series ?? uid(),
             n: row?.n ?? 0,
             name,
             student,
-            date: get("date"),
-            teacher: get("teacher") as Teacher,
-            time: get("time"),
+            ...convert(
+              { date: get("date"), time: get("time") },
+              zone(base),
+              standard,
+            ),
+            teacher: user,
+
             duration: +get("duration"),
             note: get("note"),
             weekly: row?.weekly ?? data.has("weekly"),
@@ -437,22 +463,24 @@ function Editor({
         )}
         <label>
           Преподаватель
-          <select name="teacher" defaultValue={row?.teacher ?? user}>
-            {teachers.map((t) => (
-              <option key={t}>{t}</option>
+          <input readOnly value={user} />
+        </label>
+        <label>
+          Ученик
+          <select required name="student" defaultValue={row?.student ?? ""}>
+            <option value="" disabled>
+              Выберите ученика
+            </option>
+            {students.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
             ))}
           </select>
         </label>
-        <div className="pair">
-          <label>
-            Фамилия
-            <input name="surname" required defaultValue={surname} />
-          </label>
-          <label>
-            Имя
-            <input name="first" defaultValue={first.join(" ")} />
-          </label>
-        </div>
+        {!students.length && (
+          <p>Сначала добавьте ученика в разделе «Ученики».</p>
+        )}
         <div className="pair">
           <label>
             Дата
@@ -532,6 +560,47 @@ function Students({ db, save }: { db: DB; save: Save }) {
   return (
     <section className="glass panel">
       <h2>Ученики</h2>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget),
+            name =
+              String(f.get("surname")).trim() +
+              " " +
+              String(f.get("first")).trim();
+          if (!String(f.get("surname")).trim()) return alert("Введите фамилию");
+          if (
+            db.students.some(
+              (s) => s.name.toLowerCase() === name.trim().toLowerCase(),
+            )
+          )
+            return alert(
+              "Ученик уже есть в списке или архиве. Для тёзки уточните имя.",
+            );
+          save({
+            ...db,
+            students: [
+              ...db.students,
+              { id: uid(), name: name.trim(), archived: false },
+            ],
+          });
+          e.currentTarget.reset();
+          toggle(false);
+          search("");
+        }}
+      >
+        <div className="pair">
+          <label>
+            Фамилия
+            <input name="surname" required />
+          </label>
+          <label>
+            Имя
+            <input name="first" />
+          </label>
+        </div>
+        <button className="primary">Добавить ученика</button>
+      </form>
       <input
         placeholder="Поиск по фамилии"
         value={query}
@@ -551,8 +620,10 @@ function Students({ db, save }: { db: DB; save: Save }) {
             <summary>{s.name}</summary>
             <h3>История занятий</h3>
             {db.marks
+              .map((m) => local(db, m))
               .filter(
-                (m) => m.student === s.id && (m.status || m.date <= today()),
+                (m) =>
+                  m.student === s.id && (m.status || m.date <= today(zone(db))),
               )
               .sort((a, b) => b.date.localeCompare(a.date))
               .map((m) => (
@@ -580,9 +651,9 @@ function Students({ db, save }: { db: DB; save: Save }) {
 }
 function Stats({ db }: { db: DB }) {
   const [teacher, filter] = useState(""),
-    [a, start] = useState(min),
+    [a, start] = useState(db.prefs?.start ?? min),
     [b, end] = useState("");
-  const rows = db.marks
+  const rows = counted(db)
     .filter(
       (m) =>
         m.status &&
@@ -601,40 +672,49 @@ function Stats({ db }: { db: DB }) {
       </div>
     );
   }
-  function csv() {
-    const lines = [
-      ["Дата", "Время", "Ученик", "Преподаватель", "Минуты", "Статус"],
-      ...rows.map((m) => [
-        m.date,
-        m.time,
-        m.name,
-        m.teacher,
-        String(m.duration),
-        statuses[m.status],
-      ]),
-    ];
-    const content = lines
-      .map((r) =>
-        r
-          .map(
-            (x) =>
-              '"' + x.replace(/^[=+@-]/, "'$&").replaceAll('"', '""') + '"',
-          )
-          .join(";"),
-      )
-      .join("\r\n");
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(
-      new Blob(["\ufeff", content], { type: "text/csv;charset=utf-8" }),
-    );
-    link.download = "Занятия.csv";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  async function xlsx() {
+    const header = [
+      "Дата",
+      "Время",
+      "Ученик",
+      "Преподаватель",
+      "Минуты",
+      "Статус",
+    ].map((value) => ({
+      value,
+      fontWeight: "bold" as const,
+      backgroundColor: "#DCEBFF",
+    }));
+    try {
+      await writeXlsxFile(
+        [
+          header,
+          ...rows.map((m) => [
+            m.date,
+            m.time,
+            m.name,
+            m.teacher,
+            m.duration,
+            statuses[m.status],
+          ]),
+        ],
+        {
+          sheet: "Занятия",
+          columns: [14, 11, 30, 30, 12, 22].map((width) => ({ width })),
+        },
+      ).toFile("Занятия.xlsx");
+    } catch {
+      alert("Не удалось создать файл Excel");
+    }
   }
   return (
     <section className="glass panel">
       <h2>Статистика</h2>
-      <TeacherFilter value={teacher} select={filter} />
+      <TeacherFilter
+        teachers={db.teachers ?? []}
+        value={teacher}
+        select={filter}
+      />
       <div className="pair">
         <label>
           С
@@ -657,9 +737,9 @@ function Stats({ db }: { db: DB }) {
         </label>
       </div>
       {summary(rows)}
-      <button onClick={csv}>
+      <button onClick={xlsx}>
         <Download />
-        Экспорт CSV
+        Экспорт XLSX
       </button>
       <h3>По месяцам</h3>
       {[...new Set(rows.map((m) => m.date.slice(0, 7)))].map((k) => (

@@ -3,8 +3,8 @@ import { seed, type DB } from "./model";
 const url = import.meta.env.VITE_SUPABASE_URL,
   key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 export const api = url && key ? createClient(url, key) : null;
-export const demo = !url && !key;
-const storage = "demo-v1";
+export const demo = import.meta.env.MODE === "fixture" && !url && !key;
+const storage = "fixture-v2";
 export async function read(): Promise<DB> {
   if (!api) {
     if (!demo) throw Error();
@@ -23,6 +23,14 @@ export async function write(before: DB, next: DB) {
       localStorage[storage] = JSON.stringify(result);
       return result;
     });
+  if (before.prefs !== next.prefs) {
+    const { data, error } = await api.rpc("preferences", {
+      expected: before.revision,
+      settings: next.prefs,
+    });
+    if (error) throw Error(error.message);
+    return data as DB;
+  }
   const { data, error } = await api.rpc("save_diary", {
     expected: before.revision,
     people: next.students.filter(

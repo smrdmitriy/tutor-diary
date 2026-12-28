@@ -1,28 +1,22 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { motion } from "framer-motion";
-import {
-  ArrowRight,
-  Sun,
-  Moon,
-  Eye,
-  EyeOff,
-  Play,
-  ArrowLeft,
-} from "lucide-react";
+import { ArrowRight, Sun, Moon, Eye, EyeOff, ArrowLeft } from "lucide-react";
 import { api, demo } from "./store";
-import { teachers, type Teacher } from "./model";
+import { type Teacher } from "./model";
 import Diary from "./Diary";
 import "./style.css";
 const modes = [
   "Войти",
-  "Первый вход",
+  "Регистрация",
   "Восстановить пароль",
   "Сохранить пароль",
 ];
 const recovery = location.hash.includes("type=recovery");
 function App() {
-  const [user, setUser] = useState<Teacher>(),
+  const [user, setUser] = useState<Teacher | undefined>(
+      demo && location.hash === "#fixture" ? "Педагог" : undefined,
+    ),
     [mode, go] = useState(recovery ? 3 : -1),
     [dark, theme] = useState(
       localStorage.theme === "dark" ||
@@ -75,9 +69,7 @@ function App() {
       password = get("password"),
       redirectTo = location.origin + import.meta.env.BASE_URL;
     if (!api) {
-      say(
-        "Для работы с аккаунтами подключите Supabase. Демо доступно на главной странице.",
-      );
+      say("Для работы с аккаунтами подключите Supabase. ");
       return;
     }
     if ((mode === 1 || mode === 3) && password !== get("again"))
@@ -104,7 +96,9 @@ function App() {
       if (mode === 1 || mode === 2)
         say("Проверьте почту и перейдите по ссылке из письма.");
     } catch {
-      say("Не удалось выполнить запрос. Проверьте данные и подключение.");
+      say(
+        "Не удалось выполнить запрос. Проверьте данные и подключение. При регистрации укажите уникальное имя и действующий код.",
+      );
     } finally {
       wait(false);
     }
@@ -144,40 +138,17 @@ function App() {
         />
         {mode < 0 ? (
           <>
-            <h1>
-              Репетиторство
-              <br />
-              по информатике
-            </h1>
-            <div className="names">
-              <i />
-              Анна <span>&</span> Дмитрий
-              <i />
-            </div>
+            <h1>Дневник репетитора</h1>{" "}
             <p className="slogan">Знания. Время. Результат</p>
             <button className="primary" onClick={() => switchTo(0)}>
               Войти <ArrowRight />
             </button>
-            <button onClick={() => switchTo(1)}>Первый вход</button>
             <button className="link" onClick={() => switchTo(2)}>
               Забыли пароль?
             </button>
-            {demo && (
-              <details>
-                <summary>
-                  <Play size={16} /> Демо-режим
-                </summary>
-                <small>Вымышленные данные только в этом браузере</small>
-                <div className="flex gap-2">
-                  {teachers.map((t) => (
-                    <button key={t} onClick={() => setUser(t)}>
-                      {t}
-                    </button>
-                  ))}
-                </div>
-              </details>
-            )}
-            {!api && !demo && <p>Проверьте параметры Supabase</p>}
+            <button className="link" onClick={() => switchTo(1)}>
+              Регистрация
+            </button>{" "}
           </>
         ) : (
           <>
@@ -186,21 +157,22 @@ function App() {
               {mode === 1 && (
                 <>
                   <label>
-                    Профиль
-                    <select name="teacher">
-                      {teachers.map((t) => (
-                        <option key={t}>{t}</option>
-                      ))}
-                    </select>
+                    Имя преподавателя
+                    <input
+                      name="teacher"
+                      required
+                      minLength={2}
+                      maxLength={60}
+                      placeholder="Имя и фамилия"
+                    />{" "}
                   </label>
                   <label>
                     Код приглашения
-                    <input
-                      name="invite"
-                      type="password"
-                      autoComplete="off"
-                      required
-                    />
+                    <input name="invite" type="password" autoComplete="off" />
+                    <small>
+                      При первой регистрации администратора оставьте поле
+                      пустым.
+                    </small>
                   </label>
                 </>
               )}

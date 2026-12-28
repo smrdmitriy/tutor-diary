@@ -1,4 +1,4 @@
-const key = "tutor-static-v1";
+const key = "tutor-static-v2";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     caches.open(key).then(async (c) => {
@@ -18,6 +18,7 @@ self.addEventListener("install", (e) =>
 );
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
+  u.hash = "";
   if (
     !u.href.startsWith(self.registration.scope) ||
     u.search ||
@@ -30,9 +31,9 @@ self.addEventListener("fetch", (e) => {
   e.respondWith(
     fetch(e.request)
       .then(async (r) => {
-        if (r.ok) await (await caches.open(key)).put(e.request, r.clone());
+        if (r.ok) await (await caches.open(key)).put(u.href, r.clone());
         return r;
       })
-      .catch(() => caches.match(e.request)),
+      .catch(async () => (await caches.open(key)).match(u.href)),
   );
 });

@@ -18,17 +18,25 @@ for (const width of [320, 390, 440, 1440])
         await page.screenshot({ path: "/workspace/" + name + width + ".png" });
     };
     await shot("welcome");
-    await button("Первый вход").click();
+    await button("Регистрация").click();
     await expect(page.getByLabel("Код приглашения")).toBeVisible();
     await fit();
     await button("Назад").click();
-    await page.getByText("Демо-режим").click();
-    await button("Анна").click();
+    await expect(page.getByText("Демо-режим")).toHaveCount(0);
+    await page.goto("./#fixture");
+    await page.reload();
     await expect(page.locator("article").first()).toBeVisible();
     await fit();
     await shot("diary");
-    await button("Добавить занятие").click();
+    await button("Ученики").click();
     await page.getByLabel("Фамилия").fill("Тестов");
+    await button("Добавить ученика").click();
+    await expect(page.getByText("Тестов")).toBeVisible();
+    await button("Дневник").click();
+    await button("Добавить занятие").click();
+    await page
+      .locator("select[name=student]")
+      .selectOption({ label: "Тестов" });
     await fit();
     await button("Сохранить").click();
     const card = page.locator("article").filter({ hasText: "Тестов" });
@@ -53,9 +61,7 @@ for (const width of [320, 390, 440, 1440])
 test("Обновление двух вкладок", async ({ context }) => {
   const [a, b] = await Promise.all([context.newPage(), context.newPage()]);
   for (const p of [a, b]) {
-    await p.goto("./");
-    await p.getByText("Демо-режим").click();
-    await p.getByRole("button", { name: p === a ? "Анна" : "Дмитрий" }).click();
+    await p.goto("./#fixture");
     await expect(p.locator("strong").first()).toHaveText("1");
   }
   await a.locator("article").first().getByLabel("Проведено").click();
@@ -67,12 +73,18 @@ test("Статистика, архив, разовый урок, PWA", async ({ 
     await navigator.serviceWorker.ready;
   });
   await page.reload();
-  await page.getByText("Демо-режим").click();
+  await page.goto("./#fixture");
+  await page.reload();
   const click = async (name: string) =>
     page.getByRole("button", { name, exact: true }).first().click();
-  await click("Дмитрий");
-  await click("Добавить занятие");
+
+  await click("Ученики");
   await page.getByLabel("Фамилия").fill("Разовый");
+  await click("Добавить ученика");
+  await expect(page.getByText("Разовый")).toBeVisible();
+  await click("Дневник");
+  await click("Добавить занятие");
+  await page.locator("select[name=student]").selectOption({ label: "Разовый" });
   await page.getByLabel("Время", { exact: true }).fill("19:30");
   await page.getByLabel("Каждую неделю").uncheck();
   await click("Сохранить");
@@ -87,9 +99,31 @@ test("Статистика, архив, разовый урок, PWA", async ({ 
   await expect(page.getByText("Разовый")).toBeVisible();
   await click("Статистика");
   const download = page.waitForEvent("download");
-  await click("Экспорт CSV");
-  expect((await download).suggestedFilename()).toContain(".csv");
+  await click("Экспорт XLSX");
+  if (process.env.SHOTS) await (await download).saveAs("/tmp/report.xlsx");
+  expect((await download).suggestedFilename()).toContain(".xlsx");
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByText("Демо-режим")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Дневник репетитора" }),
+  ).toBeVisible();
+});
+test("Личные настройки и сброс", async ({ page }) => {
+  await page.goto("./#fixture");
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Настройки");
+  await page.getByLabel("Аватар").setInputFiles("public/logo.png");
+  await expect(page.getByAltText("Аватар")).toBeVisible();
+  await page.getByLabel("Часовой пояс").selectOption("Europe/Moscow");
+  page.on("dialog", (d) => d.accept());
+  await click("Сбросить статистику");
+  await expect(page.getByText("Вернуть всю статистику")).toBeVisible();
+  await click("Дневник");
+  await expect(page.locator("strong").first()).toHaveText("0");
+  await expect(page.locator("article").first()).toContainText("09:00");
+  await click("Настройки");
+  await click("Вернуть всю статистику");
+  await click("Дневник");
+  await expect(page.locator("strong").first()).toHaveText("1");
 });

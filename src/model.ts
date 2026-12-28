@@ -1,12 +1,12 @@
 export const min = "2027-01-01",
-  teachers = ["Анна", "Дмитрий"] as const;
-export type Teacher = (typeof teachers)[number];
+  teachers = ["Педагог", "Коллега"] as const;
+export type Teacher = string;
 export const add = (date: string, n: number) =>
   new Date(Date.parse(date) + 86400000 * n).toISOString().slice(0, 10);
 export const diff = (a: string, b: string) =>
   (Date.parse(a) - Date.parse(b)) / 86400000;
-export const today = () =>
-  new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Samara" });
+export const today = (timeZone = "Europe/Samara") =>
+  new Date().toLocaleDateString("sv-SE", { timeZone });
 export const clamp = (s: string) => (s < min ? min : s);
 export const uid = () => crypto.randomUUID();
 export type Student = { id: string; name: string; archived: boolean };
@@ -28,6 +28,14 @@ export type Version = Slot & {
 export type Lesson = Version & { status: 0 | 1 | 2 };
 export type DB = {
   revision: number;
+  teachers?: string[];
+  admin?: boolean;
+  prefs?: {
+    zone?: string;
+    avatar?: string;
+    start?: string;
+    ignored?: string[];
+  };
   students: Student[];
   versions: Version[];
   marks: Lesson[];
@@ -126,6 +134,7 @@ export function overlap(db: DB, v: Version) {
 }
 export function seed() {
   let db = empty();
+  db.teachers = [...teachers];
   const date = clamp(today());
   [
     "Соколова Алиса",
