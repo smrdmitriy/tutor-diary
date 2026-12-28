@@ -1,0 +1,95 @@
+import { test, expect } from "@playwright/test";
+for (const width of [320, 390, 440, 1440])
+  test("Дневник " + width, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width > 500 ? 900 : 844 });
+    await page.goto("./");
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true }).first();
+    async function fit() {
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(width);
+    }
+    await expect(page.locator("article")).toHaveCount(0);
+    await page.waitForTimeout(1250);
+    await fit();
+    const shot = async (name: string) => {
+      if (process.env.SHOTS && info.project.name === "chromium")
+        await page.screenshot({ path: "/workspace/" + name + width + ".png" });
+    };
+    await shot("welcome");
+    await button("Первый вход").click();
+    await expect(page.getByLabel("Код приглашения")).toBeVisible();
+    await fit();
+    await button("Назад").click();
+    await page.getByText("Демо-режим").click();
+    await button("Анна").click();
+    await expect(page.locator("article").first()).toBeVisible();
+    await fit();
+    await shot("diary");
+    await button("Добавить занятие").click();
+    await page.getByLabel("Фамилия").fill("Тестов");
+    await fit();
+    await button("Сохранить").click();
+    const card = page.locator("article").filter({ hasText: "Тестов" });
+    await expect(card).toHaveCount(1);
+    await card.getByLabel("Проведено").click();
+    await expect(page.locator("strong").first()).toHaveText("2");
+    await button("Вперёд").click();
+    await expect(card).toContainText("Запланировано");
+    await card.getByLabel("Отменено").click();
+    await expect(card).toContainText("Отменено");
+    await card.getByLabel("Отменено").click();
+    await card.getByLabel("Редактировать").click();
+    await page.getByLabel("Время", { exact: true }).fill("17:30");
+    await button("Сохранить").click();
+    await expect(card).toContainText("17:30");
+    await button("Назад").click();
+    await expect(card).toContainText("15:00");
+    await button("Настройки").click();
+    await button("Выйти").click();
+    await expect(page.locator("article")).toHaveCount(0);
+  });
+test("Обновление двух вкладок", async ({ context }) => {
+  const [a, b] = await Promise.all([context.newPage(), context.newPage()]);
+  for (const p of [a, b]) {
+    await p.goto("./");
+    await p.getByText("Демо-режим").click();
+    await p.getByRole("button", { name: p === a ? "Анна" : "Дмитрий" }).click();
+    await expect(p.locator("strong").first()).toHaveText("1");
+  }
+  await a.locator("article").first().getByLabel("Проведено").click();
+  await expect(b.locator("strong").first()).toHaveText("0");
+});
+test("Статистика, архив, разовый урок, PWA", async ({ page, context }) => {
+  await page.goto("./");
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.reload();
+  await page.getByText("Демо-режим").click();
+  const click = async (name: string) =>
+    page.getByRole("button", { name, exact: true }).first().click();
+  await click("Дмитрий");
+  await click("Добавить занятие");
+  await page.getByLabel("Фамилия").fill("Разовый");
+  await page.getByLabel("Время", { exact: true }).fill("19:30");
+  await page.getByLabel("Каждую неделю").uncheck();
+  await click("Сохранить");
+  await expect(page.getByText("Разовый")).toBeVisible();
+  await click("Вперёд");
+  await expect(page.getByText("Разовый")).toHaveCount(0);
+  await click("Ученики");
+  await page.getByText("Разовый").click();
+  await click("В архив");
+  await expect(page.getByText("Разовый")).toHaveCount(0);
+  await click("Архив");
+  await expect(page.getByText("Разовый")).toBeVisible();
+  await click("Статистика");
+  const download = page.waitForEvent("download");
+  await click("Экспорт CSV");
+  expect((await download).suggestedFilename()).toContain(".csv");
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByText("Демо-режим")).toBeVisible();
+});
